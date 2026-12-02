@@ -71,9 +71,11 @@ export function analyticsInlineScript(rawId) {
     "document.addEventListener('click', onLink);",
     // Middle click opens a new tab and fires auxclick, not click.
     "document.addEventListener('auxclick', function (e) { if (e.button === 1) onLink(e); });",
-    // Read depth: only on pages whose body has data-read-depth.
-    'var body = document.body;',
-    'if (body && body.dataset && body.dataset.readDepth !== undefined && typeof window.addEventListener === "function") {',
+    // Read depth: only on pages whose body has data-read-depth. The script runs in <head>, where the body
+    // does not exist yet, so the setup waits for DOMContentLoaded when it has to.
+    'function setupDepth() {',
+    '  var body = document.body;',
+    '  if (!body || !body.dataset || body.dataset.readDepth === undefined || typeof window.addEventListener !== "function") return;',
     '  var seen = {};',
     '  window.addEventListener("scroll", function () {',
     '    try {',
@@ -85,6 +87,7 @@ export function analyticsInlineScript(rawId) {
     '    } catch (err) {}',
     '  }, { passive: true });',
     '}',
+    'if (document.body) setupDepth(); else document.addEventListener("DOMContentLoaded", setupDepth);',
     '} catch (e) {}',
   ].join('\n');
 }

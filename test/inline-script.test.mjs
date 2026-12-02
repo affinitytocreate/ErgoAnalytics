@@ -232,3 +232,26 @@ test('an id with surrounding spaces still works', () => {
   new Function('window', 'document', 'location', analyticsInlineScript(` ${id}\n`))(window, document, { origin: 'https://x.shop', host: 'x.shop', pathname: '/', search: '', hash: '' });
   assert.equal(window.dataLayer.find((a) => a[0] === 'config')[1], id);
 });
+
+test('read_depth works when the script runs in <head>, before the body exists', () => {
+  const window = { innerHeight: 1000, scrollY: 0 };
+  const handlers = {};
+  window.addEventListener = (type, fn) => { handlers[type] = fn; };
+  const document = {
+    referrer: '',
+    body: null,
+    documentElement: { scrollHeight: 4000 },
+    readyState: 'loading',
+    addEventListener: (type, fn) => { handlers[type] = fn; },
+  };
+  const location = { origin: 'https://ergoplay.store', host: 'ergoplay.store', pathname: '/guides/x/', search: '', hash: '' };
+  new Function('window', 'document', 'location', analyticsInlineScript(id))(window, document, location);
+  document.body = { dataset: { pageType: 'guide', content: 'x', readDepth: '' } };
+  handlers.DOMContentLoaded();
+  window.scrollY = 3000;
+  handlers.scroll();
+  const ev = window.dataLayer.map((a) => Array.from(a)).filter((c) => c[0] === 'event');
+  assert.deepEqual(ev.map((e) => e[2].percent), [25, 50, 75, 100]);
+  assert.equal(ev[0][2].content_id, 'x');
+  assert.equal(ev[0][2].page_type, 'guide');
+});
