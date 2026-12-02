@@ -1,3 +1,4 @@
+import { cleanId } from './gate.mjs';
 import { PAGE_TYPES, PLACEMENTS, EVENTS } from './tables.mjs';
 
 const INTERNAL_TYPES = ['guide', 'list', 'product', 'tool', 'other'];
@@ -6,7 +7,8 @@ const INTERNAL_TYPES = ['guide', 'list', 'product', 'tool', 'other'];
  * The inline script for the production deploy. Click tracking reads data attributes and the link
  * address only. It never reads link text, input values or form state.
  */
-export function analyticsInlineScript(id) {
+export function analyticsInlineScript(rawId) {
+  const id = cleanId(rawId);
   return [
     'try {',
     `var EVENTS = ${JSON.stringify(EVENTS)};`,
@@ -36,21 +38,53 @@ export function analyticsInlineScript(id) {
     '};',
     'function placementOf(d) { return PLACEMENTS.indexOf(d.placement) >= 0 ? d.placement : "unknown"; }',
     'function whole(s) { return /^[0-9]{1,5}$/.test(s || "") ? Number(s) : undefined; }',
-    "document.addEventListener('click', function (e) {",
+    // SVG links have an object for href: read its baseVal.
+    'function hrefOf(a) {',
+    '  var h = a.href;',
+    '  if (h && typeof h === "object") h = h.baseVal;',
+    '  return typeof h === "string" ? h : "";',
+    '}',
+    'function hostOf(a, href) {',
+    '  if (typeof a.host === "string" && a.host) return a.host;',
+    '  try { return new URL(href, location.href).host; } catch (e) { return ""; }',
+    '}',
+    'function onLink(e) {',
     '  try {',
     '    var a = e.target && e.target.closest ? e.target.closest("a") : null;',
     '    if (!a) return;',
     '    var d = a.dataset || {};',
-    '    var href = a.href || "";',
+    '    var href = hrefOf(a);',
+    '    var host = hostOf(a, href);',
     '    if (d.linkType === "amazon_affiliate") {',
     '      window.ergoTrack("affiliate_click", { link_type: "amazon_affiliate", placement: placementOf(d), product_id: d.product, content_id: d.content, position: whole(d.position) });',
+    '    } else if (d.toc !== undefined) {',
+    '      var raw = typeof a.getAttribute === "function" ? a.getAttribute("href") : "";',
+    '      var sec = typeof raw === "string" && raw.charAt(0) === "#" ? raw.slice(1) : "";',
+    '      window.ergoTrack("toc_click", { section_id: sec, content_id: d.content });',
     '    } else if (d.trackInternal !== undefined) {',
     '      window.ergoTrack("internal_click", { link_type: INTERNAL_TYPES.indexOf(d.linkType) >= 0 ? d.linkType : "other", placement: placementOf(d), content_id: d.content });',
-    '    } else if (href.indexOf("http") === 0 && a.host && a.host !== location.host) {',
-    '      window.ergoTrack("outbound_click", { link_host: a.host, link_type: d.linkType === "maker" ? "maker" : "other" });',
+    '    } else if (href.indexOf("http") === 0 && host && host !== location.host) {',
+    '      window.ergoTrack("outbound_click", { link_host: host, link_type: d.linkType === "maker" ? "maker" : "other" });',
     '    }',
     '  } catch (err) {}',
-    '});',
+    '}',
+    "document.addEventListener('click', onLink);",
+    // Middle click opens a new tab and fires auxclick, not click.
+    "document.addEventListener('auxclick', function (e) { if (e.button === 1) onLink(e); });",
+    // Read depth: only on pages whose body has data-read-depth.
+    'var body = document.body;',
+    'if (body && body.dataset && body.dataset.readDepth !== undefined && typeof window.addEventListener === "function") {',
+    '  var seen = {};',
+    '  window.addEventListener("scroll", function () {',
+    '    try {',
+    '      var h = document.documentElement.scrollHeight || 1;',
+    '      var pct = ((window.scrollY || 0) + (window.innerHeight || 0)) / h * 100;',
+    '      [25, 50, 75, 100].forEach(function (m) {',
+    '        if (pct >= m && !seen[m]) { seen[m] = true; window.ergoTrack("read_depth", { percent: m, content_id: body.dataset.content }); }',
+    '      });',
+    '    } catch (err) {}',
+    '  }, { passive: true });',
+    '}',
     '} catch (e) {}',
   ].join('\n');
 }

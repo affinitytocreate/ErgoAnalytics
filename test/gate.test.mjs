@@ -33,5 +33,10 @@ test('tables are consistent', () => {
   for (const params of Object.values(EVENTS)) for (const p of params) assert.ok(PARAMS.includes(p), p);
   assert.ok(PLACEMENTS.includes('unknown'));
   assert.ok(PAGE_TYPES.includes('other'));
-  assert.deepEqual(Object.keys(EVENTS).sort(), ['affiliate_click', 'internal_click', 'outbound_click', 'page_not_found']);
+  assert.deepEqual(Object.keys(EVENTS).sort(), ['affiliate_click', 'calculator_complete', 'calculator_start', 'compare_select', 'compare_view', 'filter_use', 'finder_complete', 'finder_result_click', 'finder_start', 'internal_click', 'newsletter_confirmed', 'newsletter_form_view', 'newsletter_signup_error', 'newsletter_signup_start', 'newsletter_signup_submit', 'newsletter_unsubscribed', 'outbound_click', 'page_not_found', 'read_depth', 'search_use', 'toc_click']);
+});
+
+test('a trailing space or newline in the id is trimmed, not silently off', () => {
+  assert.equal(analyticsEnabled({ prod: true, vercelEnv: 'production', id: 'G-TEST123456\n' }), true);
+  assert.equal(gtagSrc(' G-TEST123456 '), 'https://www.googletagmanager.com/gtag/js?id=G-TEST123456');
 });

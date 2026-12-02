@@ -5,7 +5,7 @@ import { privacyCopy } from '../src/index.mjs';
 
 test('privacy copy names what we count when analytics is on', () => {
   const t = privacyCopy('G-TEST123456');
-  for (const s of ['Google Analytics 4', 'Amazon', 'never your email']) assert.ok(t.includes(s), s);
+  for (const s of ['Google Analytics 4', 'Amazon', 'how far down our guides', 'tools and filters', 'email signup', 'never your email']) assert.ok(t.includes(s), s);
 });
 
 test('privacy copy says analytics is off without a valid id', () => {
