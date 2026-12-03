@@ -92,7 +92,18 @@ Compare tools that keep the chosen products in the address: send `items_count` o
 
 ## Privacy copy
 
-`privacyCopy(id)` returns the one analytics paragraph for the privacy page, or "We do not use analytics on this site." for a missing or bad id. It names page views, clicks on Amazon and outside links, how far down guides are read, tool and filter use, and the email signup steps. It is the same text in v0.2.0 and v0.2.1. A site on an older version must not claim the newer tracking: use the copy of the version it pins.
+`privacyCopy(id, { features })` returns the one analytics paragraph for the privacy page, or "We do not use analytics on this site." for a missing or bad id.
+
+`features` is a subset of `['clicks', 'readDepth', 'tools', 'newsletter']` (exported as `PRIVACY_FEATURES`). The default is all four, which gives the v0.2.0 and v0.2.1 text exactly. Name only what the site really sends:
+
+| Feature | Adds to the sentence | Sent by |
+|---|---|---|
+| `clicks` (always on) | page views, clicks on Amazon and other outside links | `affiliate_click`, `outbound_click`, `internal_click` |
+| `readDepth` | how far down our guides people read | `read_depth`, `toc_click` |
+| `tools` | use of our tools and filters | `filter_use`, `compare_*`, `calculator_*`, `finder_*`, `search_use` |
+| `newsletter` | the steps of our email signup, and "never your email address" | the `newsletter_*` events |
+
+Without `newsletter` the copy has no mention of email or signup. An unknown feature name throws, even when analytics is off, so a typo fails the build. Example for a site with guides, filters and tools but no signup form: `privacyCopy(GA_ID, { features: ['clicks', 'readDepth', 'tools'] })`. A site on an older version must not claim newer tracking: use the version it pins (v0.1.0 has no `features` option and its copy names only clicks).
 
 ## Custom dimensions to register per GA4 property (event scope)
 
