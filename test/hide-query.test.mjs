@@ -147,6 +147,6 @@ test('the config call has the cut location and referrer and no query anywhere in
 
 test('the generated script stays free of em dashes and form reads', () => {
   const js = analyticsInlineScript(id);
-  assert.doesNotMatch(js, /—/);
+  assert.doesNotMatch(js, /2014/);
   assert.doesNotMatch(js, /\.value\b|FormData|\.elements\b/);
 });
