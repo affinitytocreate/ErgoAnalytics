@@ -7,7 +7,7 @@ const INTERNAL_TYPES = ['guide', 'list', 'product', 'tool', 'other'];
  * The inline script for the production deploy. Click tracking reads data attributes and the link
  * address only. It never reads link text, input values or form state.
  */
-export function analyticsInlineScript(rawId) {
+export function analyticsInlineScript(rawId, { hideQuery = true } = {}) {
   const id = cleanId(rawId);
   return [
     'try {',
@@ -22,8 +22,39 @@ export function analyticsInlineScript(rawId) {
     '}',
     'window.dataLayer = window.dataLayer || [];',
     'window.gtag = function () { window.dataLayer.push(arguments); };',
+    // Google's own first page view ignores the page_location we pass and reads the live address, so a
+    // query that holds a visitor's choices (a shared compare link, a filter) would reach Google. The query
+    // is taken out of the address bar before the tag runs, kept in window.__ergoSearch for the site's own
+    // code, and put back after Google's first request (or 10 seconds). The fragment is left alone: the
+    // tag drops it itself and some sites keep tool state there.
+    'var referrer = cut(document.referrer);',
+    ...(hideQuery ? [
+      'var hiddenQuery = "";',
+      'try {',
+      '  if (location.search) {',
+      '    hiddenQuery = location.search;',
+      '    window.__ergoSearch = hiddenQuery;',
+      '    history.replaceState(history.state, "", location.pathname + location.hash);',
+      '  }',
+      '} catch (e) {}',
+    ] : []),
     "window.gtag('js', new Date());",
-    `window.gtag('config', ${JSON.stringify(id)}, { page_location: location.origin + location.pathname, page_referrer: cut(document.referrer), allow_google_signals: false, allow_ad_personalization_signals: false });`,
+    `window.gtag('config', ${JSON.stringify(id)}, { page_location: location.origin + location.pathname, page_referrer: referrer, allow_google_signals: false, allow_ad_personalization_signals: false });`,
+    ...(hideQuery ? [
+      'if (hiddenQuery) {',
+      '  var tries = 0;',
+      '  var timer = setInterval(function () {',
+      '    tries += 1;',
+      '    var sent = false;',
+      '    try { sent = performance.getEntriesByType("resource").some(function (e) { return e.name.indexOf("google-analytics.com/g/collect") > -1; }); } catch (e) {}',
+      '    if (!sent && tries < 40) return;',
+      '    clearInterval(timer);',
+      '    try { if (!location.search) history.replaceState(history.state, "", location.pathname + hiddenQuery + location.hash); } catch (e) {}',
+      '  }, 250);',
+      '}',
+    ] : []),
+    // Every event repeats the cut address and referrer: without them Google stamps events after the first
+    // with the live address. Callers cannot set these two values.
     'window.ergoTrack = function (name, params) {',
     '  try {',
     '    var allowed = EVENTS[name];',
@@ -33,6 +64,8 @@ export function analyticsInlineScript(rawId) {
     '    src.page_type = PAGE_TYPES.indexOf(pt) >= 0 ? pt : "other";',
     '    var out = {};',
     '    allowed.forEach(function (k) { if (ok(src[k])) out[k] = src[k]; });',
+    '    out.page_location = location.origin + location.pathname;',
+    '    out.page_referrer = referrer;',
     '    window.gtag("event", name, out);',
     '  } catch (e) {}',
     '};',

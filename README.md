@@ -25,12 +25,28 @@ const on = analyticsEnabled({ prod: import.meta.env.PROD, vercelEnv: process.env
 if (typeof window.ergoTrack === 'function') window.ergoTrack('filter_use', { filter_name: 'category', filter_value: 'standing_desk' });
 ```
 
+## Query hiding (v0.3.0, on by default)
+
+Found on ErgoTread's live site on 2026-11-24: Google's own first page view ignores the `page_location` we pass in the config call and reads the live address, and events after the first also get the live address unless each one repeats a cut `page_location`. So a shared compare link (`?a=...&b=...`) or a filter query would reach Google. The script now:
+
+1. Before the Google config call: if `location.search` is not empty, saves it in `window.__ergoSearch` and removes it from the address bar with `history.replaceState(history.state, '', pathname + hash)`. The fragment is left alone (the tag drops it itself; some sites keep tool state there).
+2. After Google's first request (it polls `performance` for a `google-analytics.com/g/collect` entry every 250 ms, and gives up after 10 seconds), puts the query back with `replaceState`, but only if `location.search` is still empty (a site that rewrote its own address is not overwritten), keeping the current fragment.
+3. Repeats the cut `page_location` and `page_referrer` on every event (see above).
+4. Wraps all of it in `try/catch`; a missing History API never stops the tracker.
+
+Site code contract: in the first seconds after load the address bar has no query. Any site code that reads `location.search` at load (compare prefill, filter preselect from `?category=`, a shared link) must read `window.__ergoSearch ?? location.search` instead. `window.__ergoSearch` is set only when a query was hidden, and it is the original `?...` string. A site that never uses its query can ignore all this.
+
+Opt out with `analyticsInlineScript(id, { hideQuery: false })`. Then nothing is hidden, `__ergoSearch` is never set, and the query is not protected from Google's first page view (the cut `page_location` on every event stays on).
+
+Upgrading from v0.2.x: events now carry two more parameters, `page_location` and `page_referrer`. A site test that compares the whole parameter object of an event needs to allow them.
+
 ## What the tracker does to every event
 
 - Drops any event name not in the table below, and any parameter not listed for that event.
 - Drops any value that is not a short string (1 to 100 characters, no `@`) or a whole number from 0 to 99999.
 - Adds `page_type` itself from `<body data-page-type="...">`. A missing or unknown value is sent as `other`. Do not pass `page_type`.
-- Sets `page_location` and `page_referrer` to origin plus path (no query, no fragment). Google Signals off.
+- Sets `page_location` and `page_referrer` to origin plus path (no query, no fragment) on the config call and on EVERY event. Callers cannot set or override these two values. Google Signals off.
+- Hides the query from Google's own first page view (see "Query hiding" below).
 - Does not check that your values come from a fixed list. That is the site's job. Never build a value from something a visitor typed or chose in a tool that holds personal or sensitive answers (a Finder answer, a height, an email).
 
 ## Page types (`<body data-page-type>`)
@@ -71,7 +87,7 @@ Never put a price, a tag or an ASIN query in these attributes. `data-product` is
 | `search_use` | site search is used | `results_count` (never the words) |
 
 For calculators and Finders send nothing that comes from the input: no height, no age, no budget, no platform, no result list.
-Compare tools that keep the chosen products in the address: send `items_count` only, never slugs, and keep the address out of the page location (the tracker already cuts it to the path, but Google's own first page view can still read the live address on some sites; see ErgoTread's query hiding).
+Compare tools that keep the chosen products in the address: send `items_count` only, never slugs. The query is kept out of Google's view by the query hiding below; read the chosen products from `window.__ergoSearch ?? location.search`.
 
 ## Newsletter events (call `ergoTrack`, after the mailing launch)
 

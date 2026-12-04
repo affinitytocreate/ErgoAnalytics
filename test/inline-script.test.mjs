@@ -15,7 +15,8 @@ function setup({ pathname = '/desks/x/', pageType = 'product', referrer = '' } =
   const location = { origin: 'https://ergodesk.shop', host: 'ergodesk.shop', pathname, search: '?a=1', hash: '#b' };
   new Function('window', 'document', 'location', analyticsInlineScript(id))(window, document, location);
   const calls = () => window.dataLayer.map((a) => Array.from(a));
-  const events = () => calls().filter((c) => c[0] === 'event');
+  // page_location and page_referrer ride on every event (checked in hide-query.test.mjs); drop them here.
+  const events = () => calls().filter((c) => c[0] === 'event').map((c) => [c[0], c[1], Object.fromEntries(Object.entries(c[2] || {}).filter(([k]) => k !== 'page_location' && k !== 'page_referrer'))]);
   const click = (anchor) => onClick({ target: { closest: () => anchor } });
   return { window, calls, events, click };
 }
